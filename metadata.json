@@ -1,0 +1,5 @@
+{
+  "name": "EduTrack Attendance System",
+  "description": "A modern, real-time school attendance tracking system with QR code scanning, parent alerts, and analytics.",
+  "requestFramePermissions": ["camera"]
+}

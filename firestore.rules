@@ -1,0 +1,170 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Fields: name (string), email (string), role (string), schoolId (string), createdAt (timestamp)
+    //
+    // Collection: schools
+    // Fields: name (string), address (string), createdAt (timestamp)
+    //
+    // Collection: classes
+    // Fields: name (string), teacherId (string), schoolId (string), createdAt (timestamp)
+    //
+    // Collection: students
+    // Fields: firstName (string), lastName (string), classId (string), parentId (string), qrCode (string), createdAt (timestamp)
+    //
+    // Collection: attendance (subcollection of students)
+    // Fields: date (timestamp), status (string), timeIn (timestamp), method (string), markedBy (string), createdAt (timestamp)
+    //
+    // Collection: leave_requests
+    // Fields: studentId (string), parentId (string), reason (string), status (string), startDate (timestamp), endDate (timestamp), createdAt (timestamp)
+    //
+    // Collection: notifications
+    // Fields: userId (string), studentId (string), type (string), message (string), sentVia (list), status (string), createdAt (timestamp)
+    //
+    // Collection: analytics
+    // Fields: classId (string), month (string), averageAttendance (number), totalStudents (number)
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "memqry.dvo@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isTeacher() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher';
+    }
+
+    function isParent() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'parent';
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validation Functions
+    function isValidUser(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.email is string && isValidEmail(data.email) &&
+             data.role in ['admin', 'teacher', 'parent'] &&
+             data.schoolId is string && data.schoolId.size() < 50;
+    }
+
+    function isValidAttendance(data) {
+      return data.status in ['present', 'absent', 'tardy'] &&
+             data.method in ['manual', 'QR', 'face'] &&
+             data.date is timestamp &&
+             data.studentId is string && data.studentId.size() < 50 &&
+             data.markedBy is string && data.markedBy.size() < 50;
+    }
+
+    function isValidLeaveRequest(data) {
+      return data.reason is string && data.reason.size() > 0 && data.reason.size() < 1000 &&
+             data.status in ['pending', 'approved', 'rejected'] &&
+             data.startDate is timestamp && data.endDate is timestamp &&
+             data.studentId is string && data.studentId.size() < 50 &&
+             data.parentId is string && data.parentId.size() < 50;
+    }
+
+    function isValidStudent(data) {
+      return data.firstName is string && data.firstName.size() > 0 && data.firstName.size() < 50 &&
+             data.lastName is string && data.lastName.size() > 0 && data.lastName.size() < 50 &&
+             data.classId is string && data.classId.size() < 50 &&
+             data.parentId is string && data.parentId.size() < 50 &&
+             data.qrCode is string && data.qrCode.size() < 100;
+    }
+
+    function isValidNotification(data) {
+      return data.message is string && data.message.size() > 0 && data.message.size() < 500 &&
+             data.type is string && data.type.size() < 50 &&
+             data.userId is string && data.userId.size() < 50 &&
+             data.sentVia is list && data.sentVia.size() <= 5;
+    }
+
+    // Rules
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && (isOwner(userId) || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (isAdmin() || (isOwner(userId) && request.resource.data.role == resource.data.role));
+      allow delete: if isAdmin();
+    }
+
+    match /schools/{schoolId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /classes/{classId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    match /students/{studentId} {
+      allow read: if isAuthenticated();
+      allow create: if (isAdmin() || isTeacher()) && isValidStudent(request.resource.data);
+      allow update: if (isAdmin() || isTeacher()) && isValidStudent(request.resource.data);
+      allow delete: if isAdmin();
+
+      match /attendance/{attendanceId} {
+        allow read: if isAdmin() || isTeacher() || (isParent() && get(/databases/$(database)/documents/students/$(studentId)).data.parentId == request.auth.uid);
+        allow create: if (isAdmin() || isTeacher()) && isValidAttendance(request.resource.data);
+        allow update: if isAdmin() && isValidAttendance(request.resource.data);
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Top-level attendance collection for easier querying
+    match /attendance/{attendanceId} {
+      allow read: if isAdmin() || isTeacher();
+      allow create: if (isAdmin() || isTeacher()) && isValidAttendance(request.resource.data);
+    }
+
+    match /leave_requests/{requestId} {
+      allow read: if isAdmin() || isTeacher() || (isParent() && resource.data.parentId == request.auth.uid);
+      allow create: if isParent() && isValidLeaveRequest(request.resource.data) && request.resource.data.parentId == request.auth.uid;
+      allow update: if (isAdmin() || isTeacher()) && hasOnlyAllowedFields(['status', 'approvedBy', 'updatedAt']) && request.resource.data.status in ['approved', 'rejected'];
+      allow delete: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isOwner(resource.data.userId);
+      allow create: if (isAdmin() || isTeacher()) && isValidNotification(request.resource.data);
+      allow update: if (isAdmin() || isTeacher()) && isValidNotification(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    function isValidAnalytics(data) {
+      return data.classId is string && data.classId.size() < 50 &&
+             data.month is string && data.month.size() < 20 &&
+             data.averageAttendance is number && data.averageAttendance >= 0 && data.averageAttendance <= 100 &&
+             data.totalStudents is number && data.totalStudents >= 0;
+    }
+
+    match /analytics/{docId} {
+      allow read: if isAdmin() || isTeacher();
+      allow create: if isAdmin() && isValidAnalytics(request.resource.data);
+      allow update: if isAdmin() && isValidAnalytics(request.resource.data);
+      allow delete: if isAdmin();
+    }
+  }
+}

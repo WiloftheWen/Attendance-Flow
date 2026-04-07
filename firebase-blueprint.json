@@ -1,0 +1,152 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["admin", "teacher", "parent"] },
+        "schoolId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "role", "schoolId", "createdAt"]
+    },
+    "School": {
+      "title": "School",
+      "description": "School information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "address": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "address", "createdAt"]
+    },
+    "Class": {
+      "title": "Class",
+      "description": "Class information",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "teacherId": { "type": "string" },
+        "schoolId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "teacherId", "schoolId", "createdAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Student information",
+      "type": "object",
+      "properties": {
+        "firstName": { "type": "string" },
+        "lastName": { "type": "string" },
+        "classId": { "type": "string" },
+        "parentId": { "type": "string" },
+        "qrCode": { "type": "string" },
+        "faceEmbedding": { "type": "array", "items": { "type": "number" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["firstName", "lastName", "classId", "parentId", "qrCode", "createdAt"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Attendance record for a student",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["present", "absent", "tardy"] },
+        "timeIn": { "type": "string", "format": "date-time" },
+        "method": { "type": "string", "enum": ["manual", "QR", "face"] },
+        "markedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "status", "method", "createdAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Leave request submitted by a parent",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string" },
+        "parentId": { "type": "string" },
+        "reason": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "startDate": { "type": "string", "format": "date-time" },
+        "endDate": { "type": "string", "format": "date-time" },
+        "attachmentUrl": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "parentId", "reason", "status", "startDate", "endDate", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Notification sent to a user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "studentId": { "type": "string" },
+        "type": { "type": "string" },
+        "message": { "type": "string" },
+        "sentVia": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["sent", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "studentId", "type", "message", "sentVia", "status", "createdAt"]
+    },
+    "Analytics": {
+      "title": "Analytics",
+      "description": "Aggregated attendance data",
+      "type": "object",
+      "properties": {
+        "classId": { "type": "string" },
+        "month": { "type": "string" },
+        "averageAttendance": { "type": "number" },
+        "totalStudents": { "type": "number" },
+        "mostAbsentStudent": { "type": "string" }
+      },
+      "required": ["classId", "month", "averageAttendance", "totalStudents"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/schools/{schoolId}": {
+      "schema": "School",
+      "description": "School details"
+    },
+    "/classes/{classId}": {
+      "schema": "Class",
+      "description": "Class details"
+    },
+    "/students/{studentId}": {
+      "schema": "Student",
+      "description": "Student profiles"
+    },
+    "/students/{studentId}/attendance/{attendanceId}": {
+      "schema": "Attendance",
+      "description": "Attendance records per student"
+    },
+    "/leave_requests/{requestId}": {
+      "schema": "LeaveRequest",
+      "description": "Leave requests"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "Notifications"
+    },
+    "/analytics/{docId}": {
+      "schema": "Analytics",
+      "description": "Aggregated analytics data"
+    },
+    "/attendance/{attendanceId}": {
+      "schema": "Attendance",
+      "description": "Global attendance records"
+    }
+  }
+}
